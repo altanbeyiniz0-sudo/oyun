@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalp/Yıldız Aksiyon Oyunu - Seviye Sistemi</title>
+<style>
+body { margin:0; padding:0; background:#001f3f; font-family:Arial,sans-serif; display:flex; flex-direction:column; align-items:center; color:#fff; user-select:none; }
+#menu { width:100%; max-width:600px; height:500px; background:#003366; display:flex; flex-direction:column; justify-content:center; align-items:center; border-radius:15px; margin-top:20px; }
+#menu button { padding:15px 30px; font-size:20px; margin-top:15px; cursor:pointer; border:none; border-radius:10px; background:orange; color:#fff; }
+#menu button:hover { background:gold; color:black; }
+#gameArea { position:relative; width:100%; max-width:600px; height:500px; background:radial-gradient(circle at center,#003366,#001f3f); border:3px solid #fff; border-radius:15px; overflow:hidden; display:none; }
+#player { position:absolute; bottom:10px; left:270px; width:60px; height:60px; background:#ffdc00; border-radius:50%; transition:left 0.1s; }
+.object { position:absolute; font-size:30px; user-select:none; }
+.object.bomb { animation: blink 0.5s infinite alternate; }
+@keyframes blink { from{transform:scale(1);} to{transform:scale(1.3) rotate(10deg);} }
+.pixel { position:absolute; width:5px; height:5px; pointer-events:none; }
+#hud { display:flex; justify-content:space-between; margin-top:10px; font-weight:bold; width:100%; max-width:600px; }
+#scoreBoard{ color:#ffdc00; text-shadow:1px 1px 3px #000; }
+#lives{ color:#ff4136; }
+#clock{ color:#00ffff; }
+#gameOver { position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); background:gold; color:black; padding:20px; border-radius:15px; font-size:24px; display:none; text-align:center; }
+#restartBtn{ margin-top:15px; padding:10px 20px; font-size:18px; background:orange; color:#fff; border:none; border-radius:10px; cursor:pointer; }
+#restartBtn:hover { background:gold; color:black; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <h1>Kalp/Yıldız Aksiyon Oyunu</h1>
+  <p>Maks 50 Seviye</p>
+  <button id="startBtn">Başla</button>
+</div>
+
+<div id="gameArea">
+  <div id="player"></div>
+  <div id="gameOver">
+    Oyunu Kaybettiniz!<br>
+    <button id="restartBtn">Tekrar Oyna</button>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="scoreBoard">Skor: 0 / 1,000,000</div>
+  <div id="lives">♥♥♥</div>
+  <div id="levelDisplay">Seviye: 1</div>
+</div>
+
+<script>
+const menu=document.getElementById('menu');
+const startBtn=document.getElementById('startBtn');
+const gameArea=document.getElementById('gameArea');
+const player=document.getElementById('player');
+const scoreBoard=document.getElementById('scoreBoard');
+const livesDisplay=document.getElementById('lives');
+const levelDisplay=document.getElementById('levelDisplay');
+const gameOverDiv=document.getElementById('gameOver');
+const restartBtn=document.getElementById('restartBtn');
+
+let score=0, maxScore=1000000, lives=3, playerX=270;
+let combo=0, fallSpeed=4, gameRunning=false;
+let level=1, maxLevel=50;
+
+// Menü başlat
+startBtn.addEventListener('click',()=>{
+  menu.style.display='none';
+  gameArea.style.display='block';
+  gameRunning=true;
+  startLevel(level);
+});
+
+// Tekrar başlat
+restartBtn.addEventListener('click',()=>{
+  score=0; lives=3; combo=0; fallSpeed=4; level=1; updateHUD();
+  gameOverDiv.style.display='none';
+  gameRunning=true;
+  startLevel(level);
+});
+
+// Dokunmatik kontrol
+gameArea.addEventListener('touchmove',(e)=>{
+  if(!gameRunning) return;
+  const touch=e.touches[0];
+  const rect=gameArea.getBoundingClientRect();
+  let x=touch.clientX-rect.left-30;
+  if(x<0)x=0; if(x>gameArea.clientWidth-60)x=gameArea.clientWidth-60;
+  playerX=x; player.style.left=playerX+'px';
+});
+
+// Patlama efekti
+function explode(x,y){
+  for(let i=0;i<25;i++){
+    const pixel=document.createElement('div');
+    pixel.classList.add('pixel');
+    pixel.style.left=x+'px';
+    pixel.style.top=y+'px';
+    pixel.style.background=['#ff4136','#ffdc00','#ff851b','#7fdbff','#2ecc40'][Math.floor(Math.random()*5)];
+    gameArea.appendChild(pixel);
+    let dx=(Math.random()-0.5)*8, dy=(Math.random()-0.5)*8, life=0;
+    const interval=setInterval(()=>{
+      pixel.style.left=(parseFloat(pixel.style.left)+dx)+'px';
+      pixel.style.top=(parseFloat(pixel.style.top)+dy)+'px';
+      life++;
+      if(life>30){ pixel.remove(); clearInterval(interval);}
+    },16);
+  }
+}
+
+// Objeler oluştur
+function createObject(){
+  if(!gameRunning) return;
+  const obj=document.createElement('div');
+  obj.classList.add('object');
+  const types=['❤️','💣','⭐'];
+  const type=types[Math.floor(Math.random()*types.length)];
+  obj.innerHTML=type;
+  obj.style.left=Math.random()*(gameArea.clientWidth-30)+'px';
+  obj.style.top='0px';
+  if(type==='❤️') obj.style.color='#ff1493';
+  if(type==='⭐') obj.style.color='#ffdc00';
+  if(type==='💣'){ obj.style.color='#000'; obj.classList.add('bomb'); }
+
+  gameArea.appendChild(obj);
+
+  const fall=setInterval(()=>{
+    let top=parseFloat(obj.style.top);
+    top+=fallSpeed;
+    obj.style.top=top+'px';
+    const playerRect=player.getBoundingClientRect();
+    const objRect=obj.getBoundingClientRect();
+
+    if(!(playerRect.right<objRect.left || playerRect.left>objRect.right || playerRect.bottom<objRect.top || playerRect.top>objRect.bottom)){
+      if(type==='❤️'){ score+=100; combo++; }
+      else if(type==='⭐'){ score+=200; combo++; }
+      else if(type==='💣'){ lives--; combo=0; explode(playerX+30,450); }
+
+      if(combo>=3) score+=Math.floor(combo*50);
+      updateHUD();
+      obj.remove(); clearInterval(fall);
+    }
+    if(top>gameArea.clientHeight){ obj.remove(); clearInterval(fall); combo=0; }
+  },20);
+}
+
+// HUD güncelle
+function updateHUD(){
+  scoreBoard.textContent=`Skor: ${score.toLocaleString()} / ${maxScore.toLocaleString()}`;
+  livesDisplay.textContent='♥'.repeat(lives);
+  levelDisplay.textContent='Seviye: '+level;
+  if(lives<=0) endGame();
+}
+
+// Hız artışı ve seviyeler
+function startLevel(lvl){
+  fallSpeed=4+lvl*0.2; // seviyeye göre hız artışı
+  if(lvl>maxLevel) lvl=maxLevel;
+  const interval=setInterval(()=>{ if(gameRunning) createObject(); else clearInterval(interval); },600 - lvl*8);
+}
+
+function endGame(){
+  gameRunning=false;
+  gameOverDiv.style.display='block';
+}
+</script>
+</body>
+</html>
